@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tally — Adding Machine Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --case: #2B2E2A;
+    --case-dark: #21231F;
+    --tape: #F7F3E8;
+    --tape-edge: #E7E0CE;
+    --ink: #23282E;
+    --amber: #FF9F45;
+    --amber-dim: rgba(255,159,69,0.35);
+    --copper: #B5652D;
+    --copper-light: #CE7A3E;
+    --key: #3F443E;
+    --key-light: #4A4F49;
+    --key-text: #EDE9DC;
+    --danger: #C9524B;
+    --radius: 14px;
+  }
+
+  *{ box-sizing: border-box; }
+
+  body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:
+      radial-gradient(circle at 50% -10%, #3a3d37 0%, #161815 70%);
+    font-family:'Space Grotesk', sans-serif;
+    padding:32px 16px;
+  }
+
+  .device{
+    width: 360px;
+    background: linear-gradient(180deg, var(--case) 0%, var(--case-dark) 100%);
+    border-radius: 28px;
+    padding: 18px 18px 24px;
+    box-shadow:
+      0 30px 60px -20px rgba(0,0,0,0.6),
+      0 0 0 1px rgba(255,255,255,0.04) inset,
+      0 1px 0 rgba(255,255,255,0.08) inset;
+  }
+
+  .brand{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    padding: 2px 6px 12px;
+    color: var(--key-text);
+  }
+  .brand .name{
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700;
+    font-size: 15px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .brand .name span{ color: var(--amber); }
+  .brand .model{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    opacity: 0.5;
+  }
+
+  /* ---- Paper tape (signature element) ---- */
+  .tape-wrap{
+    position: relative;
+    margin: 0 2px 10px;
+    border-radius: 6px 6px 2px 2px;
+    background: var(--tape);
+    box-shadow: 0 6px 14px rgba(0,0,0,0.35) inset, 0 4px 10px rgba(0,0,0,0.3);
+  }
+  .tape-torn{
+    height: 8px;
+    width: 100%;
+    background: var(--tape);
+    -webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='8'><path d='M0 8 L3 1 L6 8 L9 1 L12 8 L15 1 L18 8 L21 1 L24 8 Z'/></svg>");
+    mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='8'><path d='M0 8 L3 1 L6 8 L9 1 L12 8 L15 1 L18 8 L21 1 L24 8 Z'/></svg>");
+    -webkit-mask-size: 24px 8px;
+    mask-size: 24px 8px;
+    -webkit-mask-repeat: repeat-x;
+    mask-repeat: repeat-x;
+  }
+  .tape{
+    list-style: none;
+    margin: 0;
+    padding: 6px 14px 10px;
+    max-height: 92px;
+    overflow-y: auto;
+    font-family:'IBM Plex Mono', monospace;
+    color: var(--ink);
+    scrollbar-width: thin;
+  }
+  .tape::-webkit-scrollbar{ width: 5px; }
+  .tape::-webkit-scrollbar-thumb{ background: var(--tape-edge); border-radius: 4px; }
+  .tape li{
+    font-size: 12.5px;
+    line-height: 1.9;
+    opacity: 0.75;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+  }
+  .tape li:hover{ opacity: 1; color: var(--copper); }
+  .tape .empty{
+    opacity: 0.4;
+    font-style: italic;
+    cursor: default;
+  }
+  .tape .empty:hover{ color: var(--ink); opacity: 0.4; }
+
+  /* ---- Display ---- */
+  .display{
+    position: relative;
+    background: linear-gradient(180deg, #171913 0%, #0F110C 100%);
+    border-radius: 10px;
+    padding: 22px 18px 14px;
+    margin: 0 2px 16px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.6), inset 0 2px 10px rgba(0,0,0,0.6);
+    overflow: hidden;
+  }
+  .display::before{
+    content:"";
+    position:absolute; inset:0;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px);
+    pointer-events:none;
+  }
+  .op-trail{
+    min-height: 16px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: var(--amber-dim);
+    letter-spacing: 0.02em;
+    text-align: right;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .screen{
+    font-family:'IBM Plex Mono', monospace;
+    font-weight: 600;
+    font-size: 42px;
+    color: var(--amber);
+    text-align: right;
+    text-shadow: 0 0 12px var(--amber-dim), 0 0 2px var(--amber-dim);
+    overflow: hidden;
+    white-space: nowrap;
+    letter-spacing: 0.01em;
+  }
+  .screen.error{ color: var(--danger); text-shadow: 0 0 12px rgba(201,82,75,0.45); font-size: 26px; }
+
+  /* ---- Keys ---- */
+  .keys{
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  button.key{
+    border: none;
+    border-radius: 12px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 19px;
+    font-weight: 600;
+    padding: 16px 0;
+    color: var(--key-text);
+    background: linear-gradient(180deg, var(--key-light) 0%, var(--key) 100%);
+    box-shadow: 0 2px 0 rgba(0,0,0,0.35), 0 4px 8px rgba(0,0,0,0.25);
+    cursor: pointer;
+    transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.15s ease;
+  }
+  button.key:hover{ filter: brightness(1.08); }
+  button.key:active, button.key.pressed{
+    transform: translateY(2px);
+    box-shadow: 0 0 0 rgba(0,0,0,0.35);
+  }
+  button.key:focus-visible{
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  button.op{
+    background: linear-gradient(180deg, #545A50 0%, #454B41 100%);
+    color: var(--amber);
+  }
+  button.op.active{
+    background: linear-gradient(180deg, var(--amber) 0%, var(--copper) 100%);
+    color: var(--case-dark);
+  }
+  button.func{
+    background: linear-gradient(180deg, #4A4F49 0%, #3B3F38 100%);
+    color: #D9D4C4;
+    font-size: 16px;
+  }
+  button.equals{
+    background: linear-gradient(180deg, var(--copper-light) 0%, var(--copper) 100%);
+    color: #FFF3E8;
+    grid-row: span 1;
+  }
+  button.equals:hover{ filter: brightness(1.1); }
+  button.zero{ grid-column: span 2; }
+
+  .hint{
+    text-align:center;
+    margin-top: 14px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    color: rgba(237,233,220,0.35);
+    letter-spacing: 0.04em;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    button.key{ transition: none; }
+  }
+
+  @media (max-width: 380px){
+    .device{ width: 100%; }
+    .screen{ font-size: 34px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="device">
+  <div class="brand">
+    <div class="name">Tally<span>.</span></div>
+    <div class="model">MODEL VII-AM</div>
+  </div>
+
+  <div class="tape-wrap">
+    <div class="tape-torn"></div>
+    <ul class="tape" id="tape" aria-label="Calculation history">
+      <li class="empty">tape is empty — start calculating</li>
+    </ul>
+  </div>
+
+  <div class="display">
+    <div class="op-trail" id="opTrail">&nbsp;</div>
+    <div class="screen" id="screen">0</div>
+  </div>
+
+  <div class="keys" id="keys">
+    <button class="key func" data-action="clear" id="clearBtn">AC</button>
+    <button class="key func" data-action="sign">±</button>
+    <button class="key func" data-action="percent">%</button>
+    <button class="key op" data-op="÷">÷</button>
+
+    <button class="key" data-num="7">7</button>
+    <button class="key" data-num="8">8</button>
+    <button class="key" data-num="9">9</button>
+    <button class="key op" data-op="×">×</button>
+
+    <button class="key" data-num="4">4</button>
+    <button class="key" data-num="5">5</button>
+    <button class="key" data-num="6">6</button>
+    <button class="key op" data-op="−">−</button>
+
+    <button class="key" data-num="1">1</button>
+    <button class="key" data-num="2">2</button>
+    <button class="key" data-num="3">3</button>
+    <button class="key op" data-op="+">+</button>
+
+    <button class="key zero" data-num="0">0</button>
+    <button class="key" data-action="decimal">.</button>
+    <button class="key equals" data-action="equals">=</button>
+  </div>
+
+  <div class="hint">keyboard ready · numbers · + − × ÷ · enter · esc · backspace</div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- State ----------
+  let current = "0";        // value currently on screen
+  let previous = null;      // stored operand
+  let operator = null;      // pending operator
+  let justEvaluated = false; // true right after "="
+  let overwrite = true;      // next digit press replaces screen
+
+  const MAX_DIGITS = 14;
+  const historyLog = [];
+
+  // ---------- DOM refs ----------
+  const screenEl = document.getElementById("screen");
+  const opTrailEl = document.getElementById("opTrail");
+  const tapeEl = document.getElementById("tape");
+  const clearBtn = document.getElementById("clearBtn");
+  const keysEl = document.getElementById("keys");
+
+  // ---------- Formatting / parsing ----------
+  function formatNumber(numStr){
+    if (numStr === "Error") return numStr;
+    const num = Number(numStr);
+    if (!isFinite(num)) return "Error";
+
+    // Use exponential notation for very large / very small results
+    if (Math.abs(num) >= 1e12 || (Math.abs(num) < 1e-9 && num !== 0)) {
+      return num.toExponential(5).replace("e", " e");
+    }
+
+    const [intPart, decPart] = numStr.split(".");
+    const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    let result = decPart !== undefined ? `${groupedInt}.${decPart}` : groupedInt;
+
+    if (result.replace(/[^0-9]/g, "").length > MAX_DIGITS) {
+      return num.toPrecision(10).replace(/\.?0+$/, "");
+    }
+    return result;
+  }
+
+  function parseInput(str){
+    const n = parseFloat(str.replace(/,/g, ""));
+    if (isNaN(n)) throw new Error("Invalid input");
+    return n;
+  }
+
+  function render(){
+    screenEl.classList.remove("error");
+    screenEl.textContent = current === "Error" ? "Error" : formatNumber(current);
+    if (current === "Error") screenEl.classList.add("error");
+
+    opTrailEl.textContent = (previous !== null && operator)
+      ? `${formatNumber(String(previous))} ${operator}`
+      : "\u00A0";
+
+    clearBtn.textContent = (overwrite && current === "0" && previous === null) ? "AC" : "C";
+  }
+
+  function renderTape(){
+    if (historyLog.length === 0){
+      tapeEl.innerHTML = '<li class="empty">tape is empty — start calculating</li>';
+      return;
+    }
+    tapeEl.innerHTML = historyLog
+      .slice()
+      .reverse()
+      .map(entry => `<li data-value="${entry.result}">${entry.a} ${entry.op} ${entry.b} = ${entry.result}</li>`)
+      .join("");
+  }
+
+  // ---------- Core arithmetic ----------
+  function compute(a, op, b){
+    switch(op){
+      case "+": return a + b;
+      case "−": return a - b;
+      case "×": return a * b;
+      case "÷":
+        if (b === 0) throw new Error("Division by zero");
+        return a / b;
+      default: return b;
+    }
+  }
+
+  function pushHistory(a, op, b, result){
+    historyLog.push({
+      a: formatNumber(String(a)),
+      op,
+      b: formatNumber(String(b)),
+      result: formatNumber(String(result))
+    });
+    if (historyLog.length > 50) historyLog.shift();
+    renderTape();
+  }
+
+  // ---------- Input handlers ----------
+  function inputDigit(d){
+    if (current === "Error") resetAll();
+
+    if (overwrite){
+      current = (d === "." ) ? "0." : d;
+      overwrite = false;
+      justEvaluated = false;
+      render();
+      return;
+    }
+
+    if (d === "." && current.includes(".")) return; // no double decimals
+    if (current.replace(/[.-]/g, "").length >= MAX_DIGITS) return; // guard length
+
+    current = current === "0" && d !== "." ? d : current + d;
+    render();
+  }
+
+  function chooseOperator(op){
+    if (current === "Error") return;
+
+    if (previous !== null && operator && !overwrite){
+      // chain: evaluate what's pending first
+      try{
+        const result = compute(previous, operator, parseInput(current));
+        pushHistory(previous, operator, parseInput(current), result);
+        previous = result;
+      } catch(e){
+        handleError();
+        return;
+      }
+    } else {
+      previous = parseInput(current);
+    }
+
+    operator = op;
+    overwrite = true;
+    justEvaluated = false;
+    render();
+  }
+
+  function equals(){
+    if (current === "Error" || operator === null || previous === null) return;
+
+    const a = previous;
+    const b = parseInput(current);
+    try{
+      const result = compute(a, operator, b);
+      pushHistory(a, operator, b, result);
+      current = String(result);
+      previous = null;
+      operator = null;
+      overwrite = true;
+      justEvaluated = true;
+      render();
+    } catch(e){
+      handleError();
+    }
+  }
+
+  function handleError(){
+    current = "Error";
+    previous = null;
+    operator = null;
+    overwrite = true;
+    render();
+  }
+
+  function resetAll(){
+    current = "0";
+    previous = null;
+    operator = null;
+    overwrite = true;
+    justEvaluated = false;
+    render();
+  }
+
+  function clearOrAllClear(){
+    if (clearBtn.textContent === "AC"){
+      resetAll();
+    } else {
+      current = "0";
+      overwrite = true;
+      render();
+    }
+  }
+
+  function backspace(){
+    if (current === "Error" || overwrite) { resetAll(); return; }
+    current = current.length > 1 ? current.slice(0, -1) : "0";
+    if (current === "-" || current === "") current = "0";
+    render();
+  }
+
+  function toggleSign(){
+    if (current === "Error" || current === "0") return;
+    current = current.startsWith("-") ? current.slice(1) : "-" + current;
+    render();
+  }
+
+  function percent(){
+    if (current === "Error") return;
+    try{
+      const val = parseInput(current);
+      current = String(previous !== null ? (previous * val) / 100 : val / 100);
+      overwrite = true;
+      render();
+    } catch(e){
+      handleError();
+    }
+  }
+
+  // ---------- Event wiring ----------
+  keysEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("button.key");
+    if (!btn) return;
+    flash(btn);
+
+    if (btn.dataset.num !== undefined) inputDigit(btn.dataset.num);
+    else if (btn.dataset.action === "decimal") inputDigit(".");
+    else if (btn.dataset.action === "clear") clearOrAllClear();
+    else if (btn.dataset.action === "sign") toggleSign();
+    else if (btn.dataset.action === "percent") percent();
+    else if (btn.dataset.action === "equals") equals();
+    else if (btn.dataset.op) {
+      chooseOperator(btn.dataset.op);
+      highlightOperator(btn.dataset.op);
+    }
+  });
+
+  tapeEl.addEventListener("click", (e) => {
+    const li = e.target.closest("li[data-value]");
+    if (!li) return;
+    current = li.dataset.value.replace(/,/g, "");
+    overwrite = false;
+    previous = null;
+    operator = null;
+    render();
+  });
+
+  function highlightOperator(op){
+    document.querySelectorAll("button.op").forEach(b => {
+      b.classList.toggle("active", b.dataset.op === op);
+    });
+  }
+
+  function flash(btn){
+    btn.classList.add("pressed");
+    setTimeout(() => btn.classList.remove("pressed"), 90);
+  }
+
+  const KEY_MAP = {
+    "+": "+", "-": "−", "*": "×", "/": "÷",
+  };
+
+  document.addEventListener("keydown", (e) => {
+    const { key } = e;
+
+    if (/^[0-9]$/.test(key)) {
+      inputDigit(key);
+      flashSelector(`[data-num="${key}"]`);
+    } else if (key === ".") {
+      inputDigit(".");
+      flashSelector('[data-action="decimal"]');
+    } else if (["+","-","*","/"].includes(key)) {
+      const op = KEY_MAP[key];
+      chooseOperator(op);
+      highlightOperator(op);
+      flashSelector(`[data-op="${op}"]`);
+    } else if (key === "Enter" || key === "=") {
+      e.preventDefault();
+      equals();
+      flashSelector('[data-action="equals"]');
+    } else if (key === "Backspace") {
+      backspace();
+    } else if (key === "Escape") {
+      resetAll();
+      flashSelector('[data-action="clear"]');
+    } else if (key === "%") {
+      percent();
+      flashSelector('[data-action="percent"]');
+    }
+  });
+
+  function flashSelector(sel){
+    const el = keysEl.querySelector(sel);
+    if (el) flash(el);
+  }
+
+  // ---------- Init ----------
+  render();
+  renderTape();
+})();
+</script>
+</body>
+</html>
